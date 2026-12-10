@@ -1,0 +1,11 @@
+# Personal interview feedback: never push (repo is public)
+*.xlsx
+*.xlsm
+~$*
+
+# Scratch: AI payloads and logs contain case notes
+.tmp/
+
+__pycache__/
+*.pyc
+.DS_Store
