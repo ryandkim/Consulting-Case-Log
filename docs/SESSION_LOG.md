@@ -78,8 +78,8 @@ Live formulas (no macro needed) power the Theme Tracker counts, Theme Explorer, 
 - The bridge works again from the final `case-log` path (Ping, plus a no-AI run).
 
 ## 6. NOT yet verified / pending
-- [ ] **The boss's one-time macro import** (steps are on the workbook's "How To Use" tab and in `workflows/case_log.md`).
-- [ ] **The Update Tags button inside Excel.** The VBA → AppleScriptTask path has never been run from inside Excel, because the macro isn't imported yet. If it errors, get the exact message, check `.tmp/case_log_ai.log`, fix the tool, and update the workflow.
+- [x] **The boss's one-time macro import.** Done; the workbook is now `Case_Log.xlsm`.
+- [x] **The Update Tags button inside Excel.** The first click failed: "Couldn't save the case data for Claude: Parameter error" (-50 on `close access`, which happens only under AppleScriptTask). The bridge now saves with a shell `printf` and was reinstalled. An Excel-triggered run then completed: the payload was saved and the tool ran. AI tagging launched from inside Excel still needs one run with a new or edited case.
 - [ ] The boss may send **past cases** to load in. Paste them into the table and click Update Tags. Never rebuild over real data.
 - [ ] This folder is NOT covered by the parent project's AutoSave. Push to `main` when the boss asks.
 

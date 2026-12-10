@@ -55,10 +55,12 @@ Paste rows into the Case Log table, then click **Update Tags**. Never rebuild th
 | Claude error / not logged in | Run `claude` once in Terminal and log in. Then check `.tmp/case_log_ai.log`. |
 | A case isn't in the matrix | Its problem type isn't on the Lists tab (check the Update message), or its Industry is blank. |
 | Python moved | Update `pythonPath` in `CaseLogAI.applescript` and recompile it with `osacompile`. |
+| "Couldn't save the case data for Claude (closing the file, error -50): Parameter error" | Inside Excel's AppleScriptTask, AppleScript's `close access` fails even though the write worked. The bridge now saves with a shell `printf` instead (fixed 2026-12-10). If a save error comes back, the message names the failing step and error number. |
+| A bridge change works through `osascript` but fails from the Excel button | Scripts called through AppleScriptTask run in a stricter environment than `osascript`. Always do the final test from inside Excel: `osascript -e 'tell application "Microsoft Excel" to run VB macro "UpdateTags"'` (any message box must then be clicked by the boss). |
 | Test without Excel | Build a payload (see `tag_samples()` in `build_case_log.py`), then run `python3 tools/case_log_ai.py --input <file>` |
 
 ## Verified 2026-12-10
 - `claude -p` tagging: about 20 seconds for 3 cases.
 - The bridge called through `osascript`: rename, retire, manual remove and new-theme creation all worked.
 - In Excel 365: every formula calculated correctly, including theme counts, first/last seen, the matrix, totals, the explorer, and auto-expansion when a new row is added.
-- Not yet verified: the VBA button inside Excel. That needs the one-time import above.
+- The VBA button inside Excel (after the boss's macro import): it saves the payload, runs the tool and finishes cleanly, once the -50 save fix was in. That run only covered "no changed notes". AI tagging launched from Excel itself still needs a run with a new or edited case.
