@@ -9,3 +9,6 @@
 __pycache__/
 *.pyc
 .DS_Store
+
+# Claude memory notes (contain personal details): never push (repo is public)
+memory/
