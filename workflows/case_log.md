@@ -48,6 +48,13 @@ Keep a log of every practice case. Claude turns raw feedback notes into consiste
 ## Adding past cases in bulk
 Paste rows into the Case Log table, then click **Update Tags**. Never rebuild the workbook over existing data: `build_case_log.py` creates a fresh, empty file.
 
+When the boss sends a document of past cases (done 2026-12-10, 7 cases from a .docx):
+1. Convert it to text inside `.tmp/` (`textutil -convert txt -stdout <file> > .tmp/past_cases.txt`). It holds personal feedback, so keep it out of git.
+2. Map each case: Case Name / Source; Industry and Core Problems using exact names from the Lists tab (look up casebook cases by name if the context isn't in the notes); "went well" bullets to What Went Well and everything else to To Improve, word for word. Leave Date blank unless given.
+3. Back up first: `cp Case_Log.xlsm .tmp/Case_Log_backup_before_import_<date>.xlsm`.
+4. Write through Excel (the workbook must be open; the boss clicks Enable Macros): in AppleScript, `resize lo range` the Cases table to the new size, `clear contents` the old input and AI-state cells, then `set value of range "B<r>:G<r>"` per row. Escape `\`, `"` and newlines. The calculated columns (Case No, _AllTags, etc.) fill in by themselves.
+5. Run `TestUpdateTags` (see Edge cases), then read back the tags, the theme counts and the Coverage Matrix. About 100 s for 7 cases, $0.
+
 ## Edge cases / fixes
 | Symptom | Cause / fix |
 |---|---|
