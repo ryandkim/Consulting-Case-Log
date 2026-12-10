@@ -10,6 +10,10 @@ Private Const BRIDGE As String = "CaseLogAI.scpt"
 Private Const LOG_SHEET As String = "Case Log"
 Private Const THEME_SHEET As String = "Theme Tracker"
 Private Const XL_MACRO_FORMAT As Long = 52   ' .xlsm
+Private Const MAX_ROWS As Long = 2000         ' validation reaches this far down the Case Log
+
+Private quietMode As Boolean    ' True only during automated tests: no popups
+Private lastMessage As String
 
 ' ---------------------------------------------------------------- buttons
 
@@ -17,9 +21,19 @@ Public Sub UpdateTags()
     RunUpdate False
 End Sub
 
+' For automated testing through osascript: runs Update Tags without popups and
+' returns the message the popup would have shown (or "ERROR: ...").
+Public Function TestUpdateTags() As String
+    quietMode = True
+    lastMessage = ""
+    RunUpdate False
+    quietMode = False
+    TestUpdateTags = lastMessage
+End Function
+
 Public Sub RetagAllCases()
     If MsgBox("Ask Claude to re-read and re-tag EVERY case from scratch?" & vbLf & vbLf & _
-              "Your manual Add / Remove tags are kept. This can take a few minutes.", _
+              "Tags you edited by hand are kept. This can take a few minutes.", _
               vbYesNo + vbQuestion, "Re-tag all cases") = vbYes Then RunUpdate True
 End Sub
 
@@ -73,6 +87,7 @@ Private Sub RunUpdate(forceAll As Boolean)
     On Error GoTo Fail
     Set lo = ThisWorkbook.Worksheets(LOG_SHEET).ListObjects("Cases")
     Set th = ThisWorkbook.Worksheets(THEME_SHEET).ListObjects("Themes")
+    EnsureLayout lo
 
     ' 1. Package everything the AI helper needs
     payload = "OPT" & US & IIf(forceAll, "1", "0")
@@ -93,8 +108,9 @@ Private Sub RunUpdate(forceAll As Boolean)
             payload = payload & RS & "C" & US & r & US & DateText(TV(lo, r, "Date")) & _
                 US & S(TV(lo, r, "Industry")) & US & S(TV(lo, r, "Core Problems")) & _
                 US & S(TV(lo, r, "What Went Well")) & US & S(TV(lo, r, "To Improve")) & _
-                US & S(TV(lo, r, "Add Tags (manual)")) & US & S(TV(lo, r, "Remove Tags (manual)")) & _
-                US & S(TV(lo, r, "_AIStrengths")) & US & S(TV(lo, r, "_AIGaps")) & US & S(TV(lo, r, "_NotesSig"))
+                US & S(TV(lo, r, "_ManualAdd")) & US & S(TV(lo, r, "_ManualRemove")) & _
+                US & S(TV(lo, r, "_AIStrengths")) & US & S(TV(lo, r, "_AIGaps")) & US & S(TV(lo, r, "_NotesSig")) & _
+                US & S(TV(lo, r, "Strength Tags")) & US & S(TV(lo, r, "Improvement Tags"))
         Next r
     End If
 
@@ -121,7 +137,7 @@ Private Sub RunUpdate(forceAll As Boolean)
     Next i
     If status <> "OK" Then
         If status = "" Then msg = "No answer from the AI helper. " & Left(result, 300)
-        MsgBox "The update didn't finish, nothing was changed." & vbLf & vbLf & msg, vbExclamation, "Case Log"
+        Notify "The update didn't finish, nothing was changed." & vbLf & vbLf & msg, vbExclamation, "Case Log", True
         Exit Sub
     End If
 
@@ -141,8 +157,8 @@ Private Sub RunUpdate(forceAll As Boolean)
             PutText TC(lo, r, "Improvement Tags"), f(3)
             PutText TC(lo, r, "_AIStrengths"), f(4)
             PutText TC(lo, r, "_AIGaps"), f(5)
-            PutText TC(lo, r, "Add Tags (manual)"), f(6)
-            PutText TC(lo, r, "Remove Tags (manual)"), f(7)
+            PutText TC(lo, r, "_ManualAdd"), f(6)
+            PutText TC(lo, r, "_ManualRemove"), f(7)
             PutText TC(lo, r, "_NotesSig"), f(8)
             If Len(f(9)) > 0 Then
                 TC(lo, r, "Last Tagged").NumberFormat = "@"
@@ -181,7 +197,7 @@ Private Sub RunUpdate(forceAll As Boolean)
     settingsChanged = False
 
     If ThisWorkbook.FileFormat = XL_MACRO_FORMAT Then ThisWorkbook.Save
-    MsgBox msg, vbInformation, "Case Log updated"
+    Notify msg, vbInformation, "Case Log updated", False
     Exit Sub
 
 Fail:
@@ -193,13 +209,71 @@ Fail:
         Application.ScreenUpdating = True
     End If
     If Err.Number <> 0 Then
-        MsgBox "Something went wrong: " & Err.Description & vbLf & vbLf & _
+        Notify "Something went wrong: " & Err.Description & vbLf & vbLf & _
                "If it mentions a script, the AI bridge (" & BRIDGE & ") may be missing. " & _
-               "Check workflows/case_log.md for the fix.", vbExclamation, "Case Log"
+               "Check workflows/case_log.md for the fix.", vbExclamation, "Case Log", True
     End If
 End Sub
 
+ ' ---------------------------------------------------------------- layout upgrade
+
+' Older workbooks had visible "Add Tags (manual)" / "Remove Tags (manual)" columns.
+' Now you edit Strength / Improvement Tags directly, and Update Tags remembers those edits
+' in two hidden columns. This converts an older workbook in place (data is kept).
+Private Sub EnsureLayout(lo As ListObject)
+    Dim ws As Worksheet, c As Range, firstRow As Long, colIdx As Long, nm As Variant
+    If Not HasColumn(lo, "Add Tags (manual)") Then Exit Sub
+    Set ws = lo.Parent
+    firstRow = lo.HeaderRowRange.Row + 1
+
+    For Each nm In Array("Add Tags (manual)", "Remove Tags (manual)")
+        colIdx = lo.ListColumns(nm).Range.Column
+        ws.Range(ws.Cells(firstRow, colIdx), ws.Cells(MAX_ROWS, colIdx)).Validation.Delete
+        ws.Columns(colIdx).Hidden = True
+    Next nm
+    lo.ListColumns("Add Tags (manual)").Name = "_ManualAdd"
+    lo.ListColumns("Remove Tags (manual)").Name = "_ManualRemove"
+
+    With ws.Range(ws.Cells(firstRow, lo.ListColumns("Strength Tags").Range.Column), _
+                  ws.Cells(MAX_ROWS, lo.ListColumns("Improvement Tags").Range.Column)).Validation
+        .Delete
+        .Add Type:=xlValidateCustom, AlertStyle:=xlValidAlertStop, Formula1:="=TRUE"
+        .IgnoreBlank = True
+        .InputTitle = "Edit tags freely"
+        .InputMessage = "Theme names separated by semicolons. Add, delete or move tags; " & _
+                        "Update Tags keeps your edits. New names become new themes."
+        .ShowInput = True
+        .ShowError = False
+    End With
+
+    If InStr(S(ws.Range("A2").Value), "manual columns") > 0 Then
+        ws.Range("A2").Value = "Add a row per case. Type raw notes in What Went Well / To Improve, then click " & _
+            "Update Tags. Tag columns fill automatically; edit them directly any time (your edits are kept)."
+    End If
+    On Error Resume Next
+    For Each c In ThisWorkbook.Worksheets("How To Use").UsedRange.Cells
+        If InStr(S(c.Value), "Add Tags (manual)") > 0 Then
+            c.Value = ChrW(8226) & " Edit Strength Tags / Improvement Tags directly: add, delete or move theme names " & _
+                "(separated by semicolons). Update Tags remembers your edits and never undoes them. " & _
+                "A new name becomes a new theme."
+        End If
+    Next c
+    On Error GoTo 0
+End Sub
+
+Private Function HasColumn(t As ListObject, colName As String) As Boolean
+    Dim lc As ListColumn
+    For Each lc In t.ListColumns
+        If lc.Name = colName Then HasColumn = True: Exit Function
+    Next lc
+End Function
+
 ' ---------------------------------------------------------------- helpers
+
+Private Sub Notify(text As String, style As VbMsgBoxStyle, caption As String, isError As Boolean)
+    lastMessage = IIf(isError, "ERROR: ", "") & Replace(text, vbLf, " ")
+    If Not quietMode Then MsgBox text, style, caption
+End Sub
 
 Private Function S(v As Variant) As String
     If IsError(v) Then

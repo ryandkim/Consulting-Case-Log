@@ -11,11 +11,18 @@ Input:  --input <file>  UTF-8 payload written by the AppleScript bridge.
           P    | problem name                      (canonical problem list)
           T    | name | type | category | definition | status | rename_to
           C    | row | date | industry | problems | went_well | to_improve |
-                 add_manual | remove_manual | ai_strengths | ai_gaps | sig
+                 manual_add | manual_remove | ai_strengths | ai_gaps | sig |
+                 shown_strength_tags | shown_improvement_tags
 Output: stdout, one record per line, tab-separated:
           STATUS | OK/ERROR | message
           CASE   | row | strength_tags | gap_tags | ai_strengths | ai_gaps |
-                   add_manual | remove_manual | sig | last_tagged | problems
+                   manual_add | manual_remove | sig | last_tagged | problems
+
+Hand edits: the user edits the visible Strength / Improvement Tags cells directly.
+Each run compares what is shown with what this tool last wrote (AI tags + remembered
+manual adds - remembered removals). The difference is the user's edit and is remembered
+in the hidden _ManualAdd ("S:Name; G:Name") and _ManualRemove ("Name; Name") columns,
+so it survives later re-tagging. Your edits always win.
           THEME  | 12 cells for the Themes table (values or formulas)
 Log:    .tmp/case_log_ai.log
 """
@@ -304,6 +311,25 @@ def normalise_problems_safe(text, canonical):
 
 # ── Payload parsing ───────────────────────────────────────────────────────────
 
+def parse_manual_add(text):
+    """_ManualAdd holds "S:Name; G:Name". Entries without a prefix (older workbooks'
+    'Add Tags (manual)' column) get their side from the theme type later."""
+    add_s, add_g, add_any = [], [], []
+    for t in re.split(r"[;\n]", text or ""):
+        t = t.strip()
+        if t[:2].upper() == "S:":
+            add_s.append(clean_name(t[2:]))
+        elif t[:2].upper() == "G:":
+            add_g.append(clean_name(t[2:]))
+        else:
+            add_any.append(clean_name(t))
+    return [x for x in add_s if x], [x for x in add_g if x], [x for x in add_any if x]
+
+
+def format_manual_add(add_s, add_g):
+    return join_tags([f"S:{t}" for t in add_s] + [f"G:{t}" for t in add_g])
+
+
 def parse_payload(text):
     force_all, problems, themes, cases = False, [], [], []
     for rec in text.split(RS):
@@ -311,6 +337,7 @@ def parse_payload(text):
             continue
         f = rec.split(US)
         kind = f[0].strip()
+        has_shown = len(f) >= 14          # older macros don't send the visible tag cells
         f += [""] * 14
         if kind == "OPT":
             force_all = f[1].strip() == "1"
@@ -326,11 +353,14 @@ def parse_payload(text):
                 "rename_to": clean_name(f[6]),
             })
         elif kind == "C":
+            add_s, add_g, add_any = parse_manual_add(f[7])
             cases.append({
                 "row": f[1].strip(), "date": f[2].strip(), "industry": f[3].strip(),
                 "problems": f[4].strip(), "well": f[5].strip(), "improve": f[6].strip(),
-                "add": split_tags(f[7]), "remove": split_tags(f[8]),
+                "add_s": add_s, "add_g": add_g, "add_any": add_any, "remove": split_tags(f[8]),
                 "ai_s": split_tags(f[9]), "ai_g": split_tags(f[10]), "sig": f[11].strip(),
+                "shown_s": split_tags(f[12]) if has_shown else None,
+                "shown_g": split_tags(f[13]) if has_shown else None,
             })
     return force_all, (problems or DEFAULT_PROBLEMS), themes, cases
 
@@ -414,6 +444,49 @@ def call_claude(prompt):
 
 # ── Core logic ────────────────────────────────────────────────────────────────
 
+def _keys(tags):
+    return {key(t) for t in tags}
+
+
+def final_tags(c, retired):
+    """What the visible tag cells should show: AI tags + manual adds - removals - retired.
+    A tag the user put on the other side wins over the AI's side."""
+    removed = _keys(c["remove"]) | retired
+    s = dedupe([t for t in c["ai_s"] if key(t) not in _keys(c["add_g"])] + c["add_s"])
+    g = dedupe([t for t in c["ai_g"] if key(t) not in _keys(c["add_s"])] + c["add_g"])
+    return ([t for t in s if key(t) not in removed], [t for t in g if key(t) not in removed])
+
+
+def read_hand_edits(c, retired, ensure_theme):
+    """Turn differences between the visible tag cells and what this tool last wrote
+    into remembered manual adds / removals (so they survive re-tagging)."""
+    for t in c.pop("add_any"):               # legacy entries: side follows the theme type
+        th = ensure_theme(t)
+        (c["add_s"] if th["type"] == "Strength" else c["add_g"]).append(th["name"])
+    c["add_s"] = dedupe([t for t in c["add_s"] if key(t) not in retired])
+    c["add_g"] = dedupe([t for t in c["add_g"] if key(t) not in retired])
+    if c["shown_s"] is None:
+        return
+    exp_s, exp_g = final_tags(c, retired)
+    shown_s = [t for t in c["shown_s"] if key(t) not in retired]
+    shown_g = [t for t in c["shown_g"] if key(t) not in retired]
+    new_s = [t for t in shown_s if key(t) not in _keys(exp_s)]
+    new_g = [t for t in shown_g if key(t) not in _keys(exp_g)]
+    drop_s = [t for t in exp_s if key(t) not in _keys(shown_s)]
+    drop_g = [t for t in exp_g if key(t) not in _keys(shown_g)]
+    added = []
+    for t, side, ttype in [(t, "add_s", "Strength") for t in new_s] + [(t, "add_g", "Gap") for t in new_g]:
+        name = ensure_theme(t, ttype)["name"]
+        c[side] = dedupe(c[side] + [name])
+        c["remove"] = [x for x in c["remove"] if key(x) != key(name)]
+        added.append(name)
+    for t, side in [(t, "add_s") for t in drop_s] + [(t, "add_g") for t in drop_g]:
+        c[side] = [x for x in c[side] if key(x) != key(t)]
+        moved = key(t) in _keys(added)
+        if not moved and key(t) in _keys(c["ai_s"] + c["ai_g"]):
+            c["remove"] = dedupe(c["remove"] + [t])
+
+
 def process(payload_text, force_all_override=False, ai_caller=call_claude):
     """Returns (message, case_results, theme_rows). Pure apart from ai_caller."""
     force_all, canonical_problems, themes, cases = parse_payload(payload_text)
@@ -453,18 +526,14 @@ def process(payload_text, force_all_override=False, ai_caller=call_claude):
         th = by_key.get(key(tag))
         return th["name"] if th else tag
 
-    for c in cases:
-        for f in ("add", "remove", "ai_s", "ai_g"):
-            c[f] = dedupe([canon(t) for t in c[f]])
+    def canon_case_tags():
+        for c in cases:
+            for f in ("add_s", "add_g", "add_any", "remove", "ai_s", "ai_g", "shown_s", "shown_g"):
+                if c.get(f) is not None:
+                    c[f] = dedupe([canon(t) for t in c[f]])
 
+    canon_case_tags()
     retired = {k for k, th in by_key.items() if th["status"] == "Retired"}
-
-    # 2. Work out what Claude needs to do.
-    to_tag = [c for c in cases if (c["well"] or c["improve"]) and
-              (force_all or c["sig"] != notes_sig(c["well"], c["improve"])
-               or not (c["ai_s"] or c["ai_g"]))]
-    needs_def = dedupe([t for c in cases for t in c["add"] if key(t) not in by_key] +
-                       [th["name"] for th in themes if not th["definition"] and th["status"] != "Retired"])
 
     def ensure_theme(name, ttype="Gap", category="Other", definition=""):
         name = clean_name(name)
@@ -478,6 +547,16 @@ def process(payload_text, force_all_override=False, ai_caller=call_claude):
             themes.append(th)
             by_key[key(name)] = th
         return th
+
+    # 1b. Read the user's hand edits of the visible tag cells.
+    for c in cases:
+        read_hand_edits(c, retired, ensure_theme)
+
+    # 2. Work out what Claude needs to do.
+    to_tag = [c for c in cases if (c["well"] or c["improve"]) and
+              (force_all or c["sig"] != notes_sig(c["well"], c["improve"])
+               or not (c["ai_s"] or c["ai_g"]))]
+    needs_def = dedupe([th["name"] for th in themes if not th["definition"] and th["status"] != "Retired"])
 
     ai_tags = {}
     new_theme_names = []
@@ -524,9 +603,7 @@ def process(payload_text, force_all_override=False, ai_caller=call_claude):
                 ai_tags[str(rc.get("id", "")).strip()] = (rc.get("strengths") or [], rc.get("gaps") or [])
 
         themes = [t for t in themes if not t.get("_drop")]
-        for c in cases:
-            for f in ("add", "remove", "ai_s", "ai_g"):
-                c[f] = dedupe([canon(t) for t in c[f]])
+        canon_case_tags()
 
     # 3. Build final tags per case. Manual edits always win.
     now = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
@@ -553,19 +630,13 @@ def process(payload_text, force_all_override=False, ai_caller=call_claude):
         elif not (c["well"] or c["improve"]):
             c["ai_s"], c["ai_g"], c["sig"] = [], [], ""
 
-        removed = {key(t) for t in c["remove"]} | retired
-        manual_s, manual_g = [], []
-        for t in c["add"]:
-            th = ensure_theme(t)
-            (manual_s if th["type"] == "Strength" else manual_g).append(th["name"])
-        strengths = [t for t in dedupe(c["ai_s"] + manual_s) if key(t) not in removed]
-        gaps = [t for t in dedupe(c["ai_g"] + manual_g) if key(t) not in removed]
+        strengths, gaps = final_tags(c, retired)
 
         problems, unk = normalise_problems_safe(c["problems"], canonical_problems)
         unknown_problems += unk
         results.append([c["row"], join_tags(strengths), join_tags(gaps),
                         join_tags(c["ai_s"]), join_tags(c["ai_g"]),
-                        join_tags(c["add"]), join_tags(c["remove"]),
+                        format_manual_add(c["add_s"], c["add_g"]), join_tags(c["remove"]),
                         c["sig"], last_tagged, problems])
 
     # 4. Theme table rows: Gaps first, then Strengths, grouped by category; Retired last.

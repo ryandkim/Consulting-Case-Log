@@ -28,7 +28,8 @@ Keep a log of every practice case. Claude turns raw feedback notes into consiste
 6. The tool returns tab-separated lines. VBA writes the tags into the case rows, rewrites the Themes table, and saves the file.
 
 ## Rules baked in
-- **Manual edits win.** "Add Tags (manual)" is always kept. "Remove Tags (manual)" is never re-added. Retired themes are stripped from every case.
+- **Hand edits win.** The user edits Strength Tags / Improvement Tags directly (changed 2026-12-10, replacing the old "Add/Remove Tags (manual)" columns). On each run the tool compares the visible cells with what it last wrote. The difference is the user's edit and is remembered in the hidden `_ManualAdd` (`S:Name; G:Name`) and `_ManualRemove` columns, so a re-tag never undoes it. A deleted tag stays deleted, a typed tag stays (a new name becomes a new theme of that column's type), and a tag moved to the other column stays there. Retired themes are stripped from every case.
+- **Old workbooks upgrade themselves.** The macro's `EnsureLayout` renames the old manual columns to `_ManualAdd`/`_ManualRemove`, hides them and updates the help text on the first Update Tags. Old unprefixed entries get their side from the theme type.
 - **Theme statuses:**
   - Active: Claude may merge near-duplicates.
   - Locked: Claude never merges it away or rewords it.
@@ -58,6 +59,8 @@ Paste rows into the Case Log table, then click **Update Tags**. Never rebuild th
 | "Couldn't save the case data for Claude (closing the file, error -50): Parameter error" | Inside Excel's AppleScriptTask, AppleScript's `close access` fails even though the write worked. The bridge now saves with a shell `printf` instead (fixed 2026-12-10). If a save error comes back, the message names the failing step and error number. |
 | A bridge change works through `osascript` but fails from the Excel button | Scripts called through AppleScriptTask run in a stricter environment than `osascript`. Always do the final test from inside Excel: `osascript -e 'tell application "Microsoft Excel" to run VB macro "UpdateTags"'` (any message box must then be clicked by the boss). |
 | Unexpected "Auto-save:" commits, or a `memory/` folder appears in the repo | The global AutoSave hook is running here. The `.no-autosave` file must stay in this folder; never delete it. `memory/` is git-ignored. If anything private gets pushed, remove it from history (`git filter-branch --index-filter 'git rm -r --cached --ignore-unmatch <path>'`, then a force-push) and ask GitHub Support to purge cached commits. |
+| Testing the macro without popups | Work on a COPY (`cp Case_Log.xlsm .tmp/Case_Log_TEST.xlsm`, then open it via osascript; the boss must click Enable Macros). Then run `osascript -e 'tell application "Microsoft Excel" to run VB macro "'"'"'Case_Log_TEST.xlsm'"'"'!TestUpdateTags"'`: it returns the message instead of showing a popup. Close the copy with `saving no` and delete it afterwards. |
+| Hand-edit logic tests (no Claude call, free) | `python3 tests/test_hand_edits.py` |
 | Test without Excel | Build a payload (see `tag_samples()` in `build_case_log.py`), then run `python3 tools/case_log_ai.py --input <file>` |
 
 ## Verified 2026-12-10

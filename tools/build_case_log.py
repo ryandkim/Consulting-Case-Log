@@ -39,10 +39,10 @@ EXPLORER_ROWS = 150
 CASE_COLUMNS = [  # (header, width)
     ("Case No", 8), ("Date", 12), ("Case Name / Source", 30), ("Industry", 20),
     ("Core Problems", 28), ("What Went Well", 46), ("To Improve", 46),
-    ("Strength Tags", 30), ("Improvement Tags", 36),
-    ("Add Tags (manual)", 22), ("Remove Tags (manual)", 22), ("Last Tagged", 16),
+    ("Strength Tags", 30), ("Improvement Tags", 36), ("Last Tagged", 16),
     ("_AllTags", 10), ("_ProblemKey", 10), ("_HasNotes", 8),
     ("_AIStrengths", 10), ("_AIGaps", 10), ("_NotesSig", 10),
+    ("_ManualAdd", 10), ("_ManualRemove", 10),   # your hand edits, remembered by Update Tags
 ]
 HIDDEN_FROM = "_AllTags"
 CALC = {  # calculated columns of the Cases table
@@ -134,7 +134,7 @@ def build_case_log(wb, samples):
     ws.title = "Case Log"
     title(ws, "Case Interview Log",
           "Add a row per case. Type raw notes in What Went Well / To Improve, then click "
-          "Update Tags. Tag columns fill automatically; use the manual columns to override.")
+          "Update Tags. Tag columns fill automatically; edit them directly any time (your edits are kept).")
     ws["A3"] = "Highlight a theme:"
     ws["A3"].font = Font(name=FONT, size=10, bold=True, color=NAVY)
     ws.merge_cells("A3:B3")
@@ -166,7 +166,7 @@ def build_case_log(wb, samples):
             body_font(c)
             c.alignment = Alignment(vertical="top", wrap_text=h in (
                 "Case Name / Source", "Core Problems", "What Went Well", "To Improve",
-                "Strength Tags", "Improvement Tags", "Add Tags (manual)", "Remove Tags (manual)"))
+                "Strength Tags", "Improvement Tags"))
     end_col = get_column_letter(len(headers))
     make_table(ws, "Cases", f"A{hdr_row}:{end_col}{last}", headers, "TableStyleMedium2", CALC)
     for c in ws[hdr_row]:
@@ -191,10 +191,10 @@ def build_case_log(wb, samples):
                                     "Options are on the Lists tab. Update Tags tidies spelling.")
     dv_prob.add(f"{col['Core Problems']}{first}:{col['Core Problems']}{MAX_ROWS}")
     dv_tags = DataValidation(type="custom", formula1="=TRUE", allow_blank=True,
-                             showInputMessage=True, promptTitle="Manual tags",
-                             prompt="Theme names separated by semicolons. Add = always keep on this case. "
-                                    "Remove = never put on this case. New names become new themes.")
-    dv_tags.add(f"{col['Add Tags (manual)']}{first}:{col['Remove Tags (manual)']}{MAX_ROWS}")
+                             showInputMessage=True, promptTitle="Edit tags freely",
+                             prompt="Theme names separated by semicolons. Add, delete or move tags; "
+                                    "Update Tags keeps your edits. New names become new themes.")
+    dv_tags.add(f"{col['Strength Tags']}{first}:{col['Improvement Tags']}{MAX_ROWS}")
     dv_hl = DataValidation(type="list", formula1='=INDIRECT("Themes[Theme]")', allow_blank=True)
     dv_hl.add("C3")
     for dv in (dv_ind, dv_prob, dv_tags, dv_hl):
@@ -391,7 +391,8 @@ def build_howto(wb):
          "(Text Filters > Contains) on the tag columns.", ""),
         ("• Coverage Matrix: which Industry × Problem combinations you've practised most (green) and least (red).", ""),
         ("Manual control (your edits always win)", "s"),
-        ("• Add Tags (manual) / Remove Tags (manual) on any case: theme names separated by semicolons.", ""),
+        ("• Edit Strength Tags / Improvement Tags directly: add, delete or move theme names (separated by "
+         "semicolons). Update Tags remembers your edits and never undoes them. A new name becomes a new theme.", ""),
         ("• Theme Tracker: add a theme row, type a new name in Rename To (or an existing name to merge), "
          "or set Status to Locked / Retired. Click Update Tags to apply.", ""),
         ("• Re-tag All Cases button: asks Claude to re-read every case from scratch (slower).", ""),

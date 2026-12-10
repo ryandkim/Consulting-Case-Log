@@ -36,7 +36,7 @@ Click **Update Tags**:
 4. The tool:
    - applies the boss's Rename To and Retired edits,
    - sends only new or changed notes (tracked by the hidden `_NotesSig` hash) to `claude -p --model sonnet --tools "" --strict-mcp-config --setting-sources "" --no-session-persistence`, run in an empty temp folder,
-   - merges in the manual Add/Remove tags,
+   - reads the user's hand edits of the tag cells (remembered in hidden `_ManualAdd` / `_ManualRemove`),
    - tidies problem names (aliases plus fuzzy matching).
 5. The tool returns tab-separated `STATUS` / `CASE` / `THEME` lines.
 6. VBA writes them back into the workbook and saves.
@@ -79,9 +79,10 @@ Live formulas (no macro needed) power the Theme Tracker counts, Theme Explorer, 
 
 ## 6. NOT yet verified / pending
 - [x] **The boss's one-time macro import.** Done; the workbook is now `Case_Log.xlsm`.
-- [x] **The Update Tags button inside Excel.** The first click failed: "Couldn't save the case data for Claude: Parameter error" (-50 on `close access`, which happens only under AppleScriptTask). The bridge now saves with a shell `printf` and was reinstalled. An Excel-triggered run then completed: the payload was saved and the tool ran. AI tagging launched from inside Excel still needs one run with a new or edited case.
+- [x] **The Update Tags button inside Excel.** The first click failed: "Couldn't save the case data for Claude: Parameter error" (-50 on `close access`, which happens only under AppleScriptTask). The bridge now saves with a shell `printf` and was reinstalled. An Excel-triggered run then completed: the payload was saved and the tool ran. A real Claude re-tag launched from Excel (on a test copy) was verified later the same day.
 - [ ] The boss may send **past cases** to load in. Paste them into the table and click Update Tags. Never rebuild over real data.
 - [x] **AutoSave leak (fixed 2026-12-10).** The global AutoSave Stop hook (`Master Architecture/AutoSave/auto_save.py`) DID run here. It copied Claude's memory notes (with the boss's email addresses) into `memory/` and pushed them to this public repo. Fix: `.no-autosave` marker file in this folder (AutoSave now skips any folder that has one), `memory/` in `.gitignore`, and history rewritten and force-pushed without `memory/`. The boss then approved deleting and re-creating the GitHub repo (same name, public, same description), and only the clean history was pushed. Old commit links now return 404. GitHub's code-search index still listed the old memory file right afterwards (the link itself is dead). Re-check later by searching the repo for one of the boss's email addresses; it should find nothing.
+- [x] **Direct tag editing (2026-12-10, boss's request).** The "Add/Remove Tags (manual)" columns were dropped. The boss now edits Strength / Improvement Tags directly, and edits survive re-tagging. Tested: 23 logic tests (`tests/test_hand_edits.py`), plus a test copy of the live workbook in Excel. On the copy, the layout upgraded itself, hand adds/deletes/new themes were remembered, and a real Claude re-tag kept them. The boss re-imported the macro. The real workbook upgrades itself on the next Update Tags click (same code path as tested).
 - [ ] Pushes are manual now. Commit and push to `main` yourself after checking `git status`.
 
 ## 7. Lessons

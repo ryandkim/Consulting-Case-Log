@@ -66,7 +66,7 @@ After the first run, Claude adds new themes only when your notes show a pattern 
 - **Merge** two themes: rename one to match the other's name.
 - **Lock** a theme: set Status to "Locked" so Claude never renames or redefines it.
 
-**On the Case Log tab**, each case also has two manual columns:
+**On the Case Log tab** (changed 2026-12-10: the two columns below were replaced by editing the Strength / Improvement Tags cells directly; see `workflows/case_log.md`), each case also has two manual columns:
 - **Add Tags (manual):** tags you want on that case. They're always kept.
 - **Remove Tags (manual):** tags you never want on that case. Claude will never re-add them.
 
