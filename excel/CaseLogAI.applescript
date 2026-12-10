@@ -13,17 +13,29 @@ end Ping
 on RunCaseLogUpdate(payload)
 	set workDir to projectDir & ".tmp/"
 	set inPath to workDir & "excel_payload.txt"
+	-- Save the payload with a shell command, NOT AppleScript's "open for access":
+	-- inside Excel's AppleScriptTask, "close access" fails with error -50 (Parameter error)
+	-- even though the write itself succeeded. Very large payloads (over ~400k characters,
+	-- roughly 700+ cases) would exceed the shell's argument limit, so those fall back to
+	-- AppleScript file writing and tolerate a failed close.
 	set stepName to "making the .tmp folder"
 	try
 		do shell script "mkdir -p " & quoted form of workDir
-		set stepName to "opening the file"
-		set fh to open for access (POSIX file inPath) with write permission
-		set stepName to "clearing the file"
-		set eof fh to 0
-		set stepName to "writing the file"
-		write payload to fh as «class utf8»
-		set stepName to "closing the file"
-		close access fh
+		if (length of payload) < 400000 then
+			set stepName to "writing the file"
+			do shell script "printf '%s' " & quoted form of payload & " > " & quoted form of inPath
+		else
+			set stepName to "opening the file"
+			set fh to open for access (POSIX file inPath) with write permission
+			set stepName to "writing the file"
+			set eof fh to 0
+			write payload to fh as «class utf8»
+			try
+				close access fh
+			end try
+		end if
+		set stepName to "checking the file"
+		if (do shell script "test -s " & quoted form of inPath & " && echo ok || echo empty") is not "ok" then error "the saved file is empty"
 	on error errMsg number errNum
 		try
 			close access (POSIX file inPath)
