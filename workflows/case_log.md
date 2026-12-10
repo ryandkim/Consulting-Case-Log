@@ -1,6 +1,6 @@
 # Workflow: Consulting Case Log
 
-All paths are relative to this repo's folder (`~/Projects/Claude/case_log`). GitHub: `ryandkim/Consulting-Case-Log`. Push to `main`. Never commit the workbook, because the repo is public.
+All paths are relative to this repo's folder (`~/Projects/Claude/case-log`). GitHub: `ryandkim/Consulting-Case-Log`. Push to `main`. Never commit the workbook, because the repo is public.
 
 ## Goal
 Keep a log of every practice case. Claude turns raw feedback notes into consistent theme tags so development patterns show up over time. A matrix shows which Industry × Problem combinations have been practised.

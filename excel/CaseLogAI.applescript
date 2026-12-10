@@ -3,7 +3,7 @@
 -- tools/case_log_ai.py and returns that tool's answer to Excel.
 -- Installed (compiled) at: ~/Library/Application Scripts/com.microsoft.Excel/CaseLogAI.scpt
 
-property projectDir : "/Users/ryandkim/Projects/Claude/case_log/"
+property projectDir : "/Users/ryandkim/Projects/Claude/case-log/"
 property pythonPath : "/usr/local/bin/python3"
 
 on Ping(arg)

@@ -397,7 +397,7 @@ def build_howto(wb):
         ("• Re-tag All Cases button: asks Claude to re-read every case from scratch (slower).", ""),
         ("One-time setup (2 minutes)", "s"),
         ("1. Open this file in Excel. Tools menu > Macro > Visual Basic Editor.", ""),
-        ("2. In the editor: File > Import File… and choose excel/CaseLogUpdate.bas (in the case_log folder). Close the editor.", ""),
+        ("2. In the editor: File > Import File… and choose excel/CaseLogUpdate.bas (in the case-log folder). Close the editor.", ""),
         ("3. Tools > Macro > Macros… > pick SetupCaseLog > Run. It adds the buttons and saves the file as "
          "Case_Log.xlsm. If Excel asks for permission to save, click Grant Access.", ""),
         ("4. From now on open Case_Log.xlsm and click Enable Macros if asked.", ""),
