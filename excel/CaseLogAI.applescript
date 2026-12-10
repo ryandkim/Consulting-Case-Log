@@ -13,17 +13,22 @@ end Ping
 on RunCaseLogUpdate(payload)
 	set workDir to projectDir & ".tmp/"
 	set inPath to workDir & "excel_payload.txt"
+	set stepName to "making the .tmp folder"
 	try
 		do shell script "mkdir -p " & quoted form of workDir
+		set stepName to "opening the file"
 		set fh to open for access (POSIX file inPath) with write permission
+		set stepName to "clearing the file"
 		set eof fh to 0
+		set stepName to "writing the file"
 		write payload to fh as «class utf8»
+		set stepName to "closing the file"
 		close access fh
-	on error errMsg
+	on error errMsg number errNum
 		try
 			close access (POSIX file inPath)
 		end try
-		return "STATUS" & tab & "ERROR" & tab & "Couldn't save the case data for Claude: " & errMsg
+		return "STATUS" & tab & "ERROR" & tab & "Couldn't save the case data for Claude (" & stepName & ", error " & errNum & "): " & errMsg
 	end try
 	set cmd to quoted form of pythonPath & " " & quoted form of (projectDir & "tools/case_log_ai.py") & " --input " & quoted form of inPath
 	try
