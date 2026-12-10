@@ -57,6 +57,7 @@ Paste rows into the Case Log table, then click **Update Tags**. Never rebuild th
 | Python moved | Update `pythonPath` in `CaseLogAI.applescript` and recompile it with `osacompile`. |
 | "Couldn't save the case data for Claude (closing the file, error -50): Parameter error" | Inside Excel's AppleScriptTask, AppleScript's `close access` fails even though the write worked. The bridge now saves with a shell `printf` instead (fixed 2026-12-10). If a save error comes back, the message names the failing step and error number. |
 | A bridge change works through `osascript` but fails from the Excel button | Scripts called through AppleScriptTask run in a stricter environment than `osascript`. Always do the final test from inside Excel: `osascript -e 'tell application "Microsoft Excel" to run VB macro "UpdateTags"'` (any message box must then be clicked by the boss). |
+| Unexpected "Auto-save:" commits, or a `memory/` folder appears in the repo | The global AutoSave hook is running here. The `.no-autosave` file must stay in this folder; never delete it. `memory/` is git-ignored. If anything private gets pushed, remove it from history (`git filter-branch --index-filter 'git rm -r --cached --ignore-unmatch <path>'`, then a force-push) and ask GitHub Support to purge cached commits. |
 | Test without Excel | Build a payload (see `tag_samples()` in `build_case_log.py`), then run `python3 tools/case_log_ai.py --input <file>` |
 
 ## Verified 2026-12-10

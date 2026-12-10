@@ -81,9 +81,11 @@ Live formulas (no macro needed) power the Theme Tracker counts, Theme Explorer, 
 - [x] **The boss's one-time macro import.** Done; the workbook is now `Case_Log.xlsm`.
 - [x] **The Update Tags button inside Excel.** The first click failed: "Couldn't save the case data for Claude: Parameter error" (-50 on `close access`, which happens only under AppleScriptTask). The bridge now saves with a shell `printf` and was reinstalled. An Excel-triggered run then completed: the payload was saved and the tool ran. AI tagging launched from inside Excel still needs one run with a new or edited case.
 - [ ] The boss may send **past cases** to load in. Paste them into the table and click Update Tags. Never rebuild over real data.
-- [ ] This folder is NOT covered by the parent project's AutoSave. Push to `main` when the boss asks.
+- [x] **AutoSave leak (fixed 2026-12-10).** The global AutoSave Stop hook (`Master Architecture/AutoSave/auto_save.py`) DID run here. It copied Claude's memory notes (with the boss's email addresses) into `memory/` and pushed them to this public repo. Fix: `.no-autosave` marker file in this folder (AutoSave now skips any folder that has one), `memory/` in `.gitignore`, and history rewritten and force-pushed without `memory/`. The old commits can still be opened on GitHub by their direct link until GitHub Support purges them (or the repo is deleted and re-created).
+- [ ] Pushes are manual now. Commit and push to `main` yourself after checking `git status`.
 
 ## 7. Lessons
+- Global hooks run in EVERY repo, including this one. Before trusting a repo to be "code only", check `~/.claude/settings.json` hooks and the git log for commits you didn't make. Keep `.no-autosave` in this folder.
 - An Excel AppleEvent timeout during automation usually means Excel is showing a dialog. Retry with short `with timeout` blocks and read-only calls first.
 - The Python-built workbook needs the `_xlfn.AGGREGATE` prefix inside the file. VBA's `Formula2` needs it WITHOUT the prefix, so `case_log_ai.py` strips it in its output.
 - `claude --bare` can't be used: it requires a paid API key. Use the flags listed in step 4 of section 3 instead.
